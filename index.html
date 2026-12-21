@@ -1,0 +1,1114 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TikTok Finder Location — Demo</title>
+  <!-- Подключение Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Шрифт Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+
+  <style>
+    body {
+      font-family: 'Inter', sans-serif;
+      background-color: #07070b;
+      color: #ffffff;
+      overflow-x: hidden;
+    }
+
+    /* Фоновое свечение для экранов поиска и загрузки */
+    .ambient-dark {
+      background:
+        radial-gradient(circle at 18% 25%, rgba(0, 242, 254, 0.08), transparent 45%),
+        radial-gradient(circle at 82% 75%, rgba(254, 44, 85, 0.09), transparent 45%),
+        #08080c;
+    }
+
+    /* Фоновое неоновое свечение для финального экрана результата (как на 00:10) */
+    .ambient-result {
+      background:
+        radial-gradient(circle at 50% 8%, rgba(124, 58, 237, 0.42), transparent 48%),
+        radial-gradient(circle at 82% 18%, rgba(59, 130, 246, 0.25), transparent 40%),
+        radial-gradient(circle at 20% 80%, rgba(79, 70, 229, 0.22), transparent 50%),
+        #060613;
+    }
+
+    /* Градиентная рамка поля ввода в стиле TikTok */
+    .tiktok-input-wrapper {
+      position: relative;
+      border-radius: 0.85rem;
+      padding: 1.5px;
+      background: linear-gradient(90deg, #00f2fe 0%, #7b2ff7 50%, #fe2c55 100%);
+      box-shadow: 0 0 18px rgba(254, 44, 85, 0.18);
+    }
+
+    /* Кнопка Start */
+    .btn-tiktok-start {
+      background: linear-gradient(90deg, #ec385b 0%, #f73b63 100%);
+      box-shadow: 0 6px 22px rgba(247, 59, 99, 0.35);
+      transition: transform 0.15s ease, opacity 0.2s ease, box-shadow 0.2s ease;
+    }
+    .btn-tiktok-start:hover {
+      box-shadow: 0 8px 28px rgba(247, 59, 99, 0.5);
+    }
+    .btn-tiktok-start:active {
+      transform: scale(0.98);
+    }
+
+    /* Полоса загрузки (cyan -> red/pink) */
+    .tiktok-progress-bar {
+      background: linear-gradient(90deg, #00f2fe 0%, #25f4ee 30%, #fe2c55 85%, #ff1e56 100%);
+      box-shadow: 0 0 14px rgba(37, 244, 238, 0.45), 0 0 14px rgba(254, 44, 85, 0.45);
+      transition: width 0.12s linear;
+    }
+
+    /* Неоновая карточка результата */
+    .result-neon-card {
+      background: rgba(11, 13, 34, 0.88);
+      border: 1.5px solid rgba(99, 102, 241, 0.55);
+      box-shadow:
+        0 0 32px rgba(99, 102, 241, 0.25),
+        inset 0 0 24px rgba(79, 70, 229, 0.12);
+      backdrop-filter: blur(14px);
+    }
+
+    /* Плавное появление экранов */
+    .fade-enter {
+      animation: fadeInScale 0.32s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+    @keyframes fadeInScale {
+      from {
+        opacity: 0;
+        transform: translateY(10px) scale(0.98);
+      }
+      to {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+      }
+    }
+
+    /* Пульсация индикатора заглушки видео */
+    .pulse-ring {
+      animation: pulseRing 2s infinite;
+    }
+    @keyframes pulseRing {
+      0% { box-shadow: 0 0 0 0 rgba(37, 244, 238, 0.45); }
+      70% { box-shadow: 0 0 0 14px rgba(37, 244, 238, 0); }
+      100% { box-shadow: 0 0 0 0 rgba(37, 244, 238, 0); }
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col items-center justify-center relative select-none">
+
+  <!-- Верхняя панель управления (можно скрыть кнопкой "Режим записи" для чистого экрана) -->
+  <div id="topControls" class="fixed top-3 right-3 z-50 flex items-center gap-2">
+    <button
+      id="btnToggleSettings"
+      type="button"
+      class="px-3 py-2 rounded-xl bg-zinc-900/90 hover:bg-zinc-800 border border-zinc-700/70 text-xs font-medium text-zinc-200 flex items-center gap-1.5 shadow-lg backdrop-blur-md transition"
+      title="Настройки сценария и видео"
+    >
+      <span>⚙️ Настройки</span>
+    </button>
+    <button
+      id="btnCleanMode"
+      type="button"
+      class="px-3 py-2 rounded-xl bg-zinc-900/90 hover:bg-zinc-800 border border-zinc-700/70 text-xs font-medium text-emerald-400 flex items-center gap-1.5 shadow-lg backdrop-blur-md transition"
+      title="Скрыть кнопки управления для записи экрана"
+    >
+      <span>🎥 Скрыть меню</span>
+    </button>
+  </div>
+
+  <!-- Невидимая зона в углу для возврата меню в режиме записи -->
+  <button
+    id="btnRestoreControls"
+    type="button"
+    class="hidden fixed top-2 right-2 z-50 w-10 h-10 rounded-full opacity-0 hover:opacity-100 bg-white/10 text-[10px] text-white/60 flex items-center justify-center transition"
+    title="Показать меню"
+  >
+    ⚙️
+  </button>
+
+  <!-- Модальное окно настроек демо-сценария -->
+  <div id="settingsModal" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="w-full max-w-md rounded-2xl bg-zinc-900 border border-zinc-800 p-5 shadow-2xl text-left space-y-4 max-h-[90vh] overflow-y-auto">
+      <div class="flex items-center justify-between border-b border-zinc-800 pb-3">
+        <h3 class="text-base font-bold text-white">Настройки сценария и авто-режима</h3>
+        <button id="btnCloseSettings" type="button" class="text-zinc-400 hover:text-white text-lg px-2">✕</button>
+      </div>
+
+      <!-- Автоматический сценарий -->
+      <div class="flex items-center justify-between bg-zinc-800/60 p-3 rounded-xl border border-zinc-700/50">
+        <div>
+          <p class="text-sm font-semibold text-white">Авто-поиск после видео</p>
+          <p class="text-xs text-zinc-400">Приложение само вставит ID и запустит поиск</p>
+        </div>
+        <input id="chkAutoFlow" type="checkbox" checked class="w-5 h-5 accent-pink-500 rounded cursor-pointer" />
+      </div>
+
+      <!-- Загрузка своего видео -->
+      <div class="space-y-2">
+        <label class="block text-xs font-medium text-zinc-300">Видео аккаунта (вместо заглушки)</label>
+        <input
+          id="videoFileInput"
+          type="file"
+          accept="video/*"
+          class="block w-full text-xs text-zinc-300 file:mr-3 file:py-2 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-pink-600 file:text-white hover:file:bg-pink-500 cursor-pointer bg-zinc-800 rounded-xl p-1.5"
+        />
+        <input
+          id="cfgVideoUrl"
+          type="text"
+          value="https://files.catbox.moe/zslws7.mp4"
+          placeholder="Или прямая ссылка на .mp4 / имя файла (video.mp4)"
+          class="w-full rounded-xl bg-zinc-800 border border-zinc-700 px-3 py-2 text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-pink-500"
+        />
+        <p class="text-[11px] text-zinc-400">Можно выбрать MP4/MOV файл прямо с телефона или ПК, либо вставить прямую ссылку.</p>
+      </div>
+
+      <!-- Длительность заглушки, если видео еще не загружено -->
+      <div class="grid grid-cols-2 gap-3">
+        <div>
+          <label class="block text-xs font-medium text-zinc-300 mb-1">Таймер заглушки (сек)</label>
+          <input id="cfgPlaceholderSec" type="number" min="2" max="30" value="5" class="w-full rounded-xl bg-zinc-800 border border-zinc-700 px-3 py-2 text-sm text-white focus:outline-none focus:border-pink-500" />
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-zinc-300 mb-1">Язык интерфейса</label>
+          <select id="cfgLang" class="w-full rounded-xl bg-zinc-800 border border-zinc-700 px-3 py-2 text-sm text-white focus:outline-none focus:border-pink-500">
+            <option value="en" selected>English (как в видео)</option>
+            <option value="ru">Русский</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- Данные аккаунта для авто-вставки и результата -->
+      <div class="space-y-3 pt-1 border-t border-zinc-800">
+        <p class="text-xs font-semibold uppercase tracking-wider text-zinc-400">Данные для экрана результата (Demo)</p>
+        <div>
+          <label class="block text-xs text-zinc-300 mb-1">ID / Username по умолчанию</label>
+          <input id="cfgUsername" type="text" value="@with_you_001" class="w-full rounded-xl bg-zinc-800 border border-zinc-700 px-3 py-2 text-sm text-white" />
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs text-zinc-300 mb-1">Локация + Флаг</label>
+            <input id="cfgLocation" type="text" value="USA 🇺🇸" class="w-full rounded-xl bg-zinc-800 border border-zinc-700 px-3 py-2 text-sm text-white" />
+          </div>
+          <div>
+            <label class="block text-xs text-zinc-300 mb-1">Адрес ( строка )</label>
+            <input id="cfgAddress" type="text" value="Manhattan, 5th Ave, NY" class="w-full rounded-xl bg-zinc-800 border border-zinc-700 px-3 py-2 text-sm text-white" />
+          </div>
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs text-zinc-300 mb-1">Страна (Country)</label>
+            <input id="cfgCountry" type="text" value="USA" class="w-full rounded-xl bg-zinc-800 border border-zinc-700 px-3 py-2 text-sm text-white" />
+          </div>
+          <div>
+            <label class="block text-xs text-zinc-300 mb-1">Город (City)</label>
+            <input id="cfgCity" type="text" value="America, New York" class="w-full rounded-xl bg-zinc-800 border border-zinc-700 px-3 py-2 text-sm text-white" />
+          </div>
+        </div>
+        <div>
+          <label class="block text-xs text-zinc-300 mb-1">Часовой пояс (Timezone)</label>
+          <input id="cfgTimezone" type="text" value="America/New_York (GMT-4)" class="w-full rounded-xl bg-zinc-800 border border-zinc-700 px-3 py-2 text-sm text-white" />
+        </div>
+      </div>
+
+      <div class="pt-2 flex gap-2">
+        <button id="btnSaveAndRestart" type="button" class="w-full py-2.5 rounded-xl bg-gradient-to-r from-cyan-500 to-pink-500 text-white font-semibold text-sm shadow-lg hover:opacity-95 transition">
+          Сохранить и запустить сначала
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ГЛАВНЫЙ КОНТЕЙНЕР ПРИЛОЖЕНИЯ -->
+  <main id="appRoot" class="w-full min-h-screen flex flex-col items-center justify-center p-4 ambient-dark transition-colors duration-500">
+
+    <!-- ========================================== -->
+    <!-- ЭТАП 1: ЗАГЛУШКА ПОД ВИДЕО АККАУНТА         -->
+    <!-- ========================================== -->
+    <section id="stageVideo" class="fixed inset-0 z-30 w-screen h-screen bg-black fade-enter overflow-hidden">
+      <!-- Реальный тег <video> на весь экран без окошка и рамок -->
+      <video
+        id="accountVideo"
+        src="https://files.catbox.moe/zslws7.mp4"
+        preload="auto"
+        class="w-full h-full object-cover bg-black"
+        playsinline
+      ></video>
+
+      <!-- Оверлей старта поверх первого кадра (чтобы видео запустилось со звуком и без лишних кнопок) -->
+      <div
+        id="videoStartOverlay"
+        class="absolute inset-0 z-20 bg-black/45 backdrop-blur-[2px] flex flex-col items-center justify-center p-6 text-center space-y-4"
+      >
+        <button
+          id="btnPlayEmbeddedVideo"
+          type="button"
+          class="px-6 py-3.5 rounded-2xl btn-tiktok-start text-white font-bold text-sm flex items-center gap-2.5 shadow-2xl"
+        >
+          <span>▶ Запустить видео и авто-поиск</span>
+        </button>
+        <p class="text-xs text-zinc-200/90 max-w-[230px]">
+          Нажмите для старта: меню скроется, проиграется видео <span class="text-cyan-400 font-semibold">@with_you_001</span> и начнётся поиск локации
+        </p>
+      </div>
+
+      <!-- Визуальная заглушка (резерв, если URL очищен) -->
+      <div id="videoPlaceholderBox" class="hidden w-full h-full flex flex-col justify-between p-5 bg-gradient-to-b from-zinc-900 via-zinc-950 to-black relative">
+        <!-- Визуальная заглушка (резерв, если URL очищен) -->
+        <div id="videoPlaceholderBox" class="hidden flex-1 flex flex-col justify-between p-5 bg-gradient-to-b from-zinc-900 via-zinc-950 to-black relative">
+          <!-- Имитация шапки профиля TikTok для наглядности заглушки -->
+          <div class="flex items-center justify-between text-zinc-400 text-xs pt-1">
+            <span class="px-2.5 py-1 rounded-full bg-white/10 text-white font-medium flex items-center gap-1.5">
+              <span class="w-2 h-2 rounded-full bg-rose-500 animate-ping"></span>
+              ЗАГЛУШКА ВИДЕО
+            </span>
+            <span id="placeholderTimerBadge" class="font-mono text-cyan-400 bg-cyan-950/60 border border-cyan-500/30 px-2.5 py-1 rounded-full">
+              04s
+            </span>
+          </div>
+
+          <!-- Центральный блок заглушки -->
+          <div class="my-auto text-center space-y-4 px-2">
+            <div class="w-20 h-20 rounded-full bg-gradient-to-tr from-cyan-400 via-purple-500 to-pink-500 p-[2px] mx-auto pulse-ring">
+              <div class="w-full h-full rounded-full bg-zinc-950 flex items-center justify-center">
+                <!-- Иконка Play -->
+                <svg class="w-9 h-9 text-white translate-x-0.5" fill="currentColor" viewBox="0 0 24 24">
+                  <path d="M8 5v14l11-7z"/>
+                </svg>
+              </div>
+            </div>
+
+            <div class="space-y-1.5">
+              <h2 class="text-lg font-bold text-white">Здесь будет ваше видео</h2>
+              <p class="text-xs text-zinc-400 leading-relaxed">
+                Сюда вставляется запись профиля TikTok (копирование ID аккаунта <span id="previewTargetUser" class="text-cyan-400 font-semibold">@with_you_001</span>).
+              </p>
+            </div>
+
+            <!-- Всплывающий тост "Link copied" -->
+            <div id="copiedToastMock" class="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-zinc-800/90 border border-zinc-700 text-xs text-zinc-200 shadow-lg">
+              <span>📋</span>
+              <span id="copiedToastText">@with_you_001</span>
+            </div>
+
+            <!-- Кнопки управления заглушкой -->
+            <div class="pt-3 flex flex-col gap-2.5 max-w-[255px] mx-auto">
+              <label class="w-full py-3 rounded-xl btn-tiktok-start text-white font-semibold text-sm cursor-pointer transition flex items-center justify-center gap-2">
+                <span>📁 Выбрать видео @with_you_001</span>
+                <input id="quickVideoUpload" type="file" accept="video/*" class="hidden" />
+              </label>
+
+              <button
+                id="btnStartVideoSequence"
+                type="button"
+                class="w-full py-2.5 rounded-xl bg-zinc-800/90 hover:bg-zinc-800 border border-zinc-700 text-zinc-200 font-medium text-xs flex items-center justify-center gap-1.5 transition"
+              >
+                <span>▶ Тест без видео (по таймеру)</span>
+              </button>
+
+              <button
+                id="btnSkipToApp"
+                type="button"
+                class="text-xs text-zinc-400 hover:text-white underline underline-offset-4 pt-1 transition"
+              >
+                Пропустить сразу к поиску →
+              </button>
+            </div>
+          </div>
+
+          <!-- Нижняя подсказка -->
+          <div class="text-center text-[11px] text-zinc-500 border-t border-zinc-800/80 pt-3">
+            После окончания видео приложение само вставит @with_you_001 и найдёт локацию
+          </div>
+        </div>
+
+        <!-- Оверлей поверх реального видео (кнопка пропуска, скрывается в чистом режиме) -->
+        <button
+          id="btnSkipRealVideo"
+          type="button"
+          class="hidden fixed bottom-5 right-5 z-20 px-3.5 py-1.5 rounded-full bg-black/65 hover:bg-black/85 border border-white/20 text-xs text-white backdrop-blur-md transition"
+        >
+          Далее →
+        </button>
+    </section>
+
+    <!-- ========================================== -->
+    <!-- ЭТАП 2: ВВОД USERNAME ИЛИ ССЫЛКИ (00:03)   -->
+    <!-- ========================================== -->
+    <section id="stageInput" class="hidden w-full max-w-[400px] fade-enter">
+      <div class="rounded-[26px] bg-[#141418]/95 border border-white/10 px-6 py-8 shadow-[0_20px_60px_rgba(0,0,0,0.75)] text-center space-y-5 backdrop-blur-xl">
+
+        <!-- Иконка красной булавки 📍 -->
+        <div class="flex justify-center">
+          <div class="w-12 h-12 flex items-center justify-center">
+            <svg class="w-10 h-10 drop-shadow-[0_4px_10px_rgba(254,44,85,0.45)]" viewBox="0 0 64 64" fill="none">
+              <!-- Игла -->
+              <path d="M32 34L32 58" stroke="#cbd5e1" stroke-width="4" stroke-linecap="round"/>
+              <path d="M32 34L32 45" stroke="#94a3b8" stroke-width="4" stroke-linecap="round"/>
+              <!-- Головка булавки -->
+              <circle cx="32" cy="20" r="14" fill="url(#pinGrad)"/>
+              <circle cx="27" cy="15" r="4" fill="white" fill-opacity="0.45"/>
+              <defs>
+                <radialGradient id="pinGrad" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(27 14) rotate(50) scale(22)">
+                  <stop stop-color="#ff5e7e"/>
+                  <stop offset="0.65" stop-color="#e11d48"/>
+                  <stop offset="1" stop-color="#881337"/>
+                </radialGradient>
+              </defs>
+            </svg>
+          </div>
+        </div>
+
+        <!-- Заголовок и подзаголовок -->
+        <div class="space-y-2">
+          <h1 id="uiInputTitle" class="text-[24px] font-extrabold tracking-tight text-white">
+            TikTok Finder Location
+          </h1>
+          <p id="uiInputSubtitle" class="text-[14px] text-zinc-400 leading-snug px-2">
+            Enter a TikTok username to start a location lookup demo.
+          </p>
+        </div>
+
+        <!-- Всплывающая плашка Paste (имитация системной вставки в авто-режиме, либо кнопка быстрой вставки) -->
+        <div class="relative pt-1 text-left">
+          <div id="pasteTooltip" class="hidden absolute -top-9 left-3 z-10 inline-flex items-center rounded-xl bg-zinc-700/95 border border-zinc-500/40 shadow-xl overflow-hidden text-xs font-medium text-white animate-bounce">
+            <span class="px-3 py-1.5 bg-zinc-600/80">Paste</span>
+            <span class="px-3 py-1.5 text-zinc-300 border-l border-zinc-500/40">AutoFill</span>
+          </div>
+
+          <div class="tiktok-input-wrapper">
+            <div class="relative flex items-center bg-[#1c1c22] rounded-[12px]">
+              <input
+                id="usernameInput"
+                type="text"
+                placeholder="@username"
+                autocomplete="off"
+                class="w-full bg-transparent px-4 py-3.5 text-[16px] text-white placeholder-zinc-500 focus:outline-none rounded-[12px]"
+              />
+              <button
+                id="btnQuickPaste"
+                type="button"
+                class="mr-2 px-2.5 py-1 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-[11px] font-medium text-zinc-300 border border-zinc-700 transition shrink-0"
+                title="Вставить демо ID"
+              >
+                Paste
+              </button>
+            </div>
+          </div>
+          <p id="inputErrorMsg" class="hidden text-xs text-rose-400 mt-1.5 pl-1">
+            Пожалуйста, введите @username или ссылку на аккаунт TikTok.
+          </p>
+        </div>
+
+        <!-- Кнопка Start -->
+        <button
+          id="btnStartLookup"
+          type="button"
+          class="w-full py-3.5 rounded-xl btn-tiktok-start text-white font-bold text-[17px] tracking-wide"
+        >
+          Start
+        </button>
+
+        <!-- Дисклеймер (как в оригинальном видео) -->
+        <p id="uiDisclaimer1" class="text-[11px] text-zinc-500 leading-relaxed px-2">
+          Demo only. This page does not access or reveal private location information.
+        </p>
+      </div>
+    </section>
+
+    <!-- ========================================== -->
+    <!-- ЭТАП 3: ПРОЦЕСС ПОИСКА 0% -> 100% (00:07)  -->
+    <!-- ========================================== -->
+    <section id="stageLoading" class="hidden w-full max-w-[400px] fade-enter">
+      <div class="rounded-[26px] bg-[#141418]/95 border border-white/10 px-6 py-8 shadow-[0_20px_60px_rgba(0,0,0,0.75)] text-center space-y-5 backdrop-blur-xl">
+
+        <!-- Иконка булавки -->
+        <div class="flex justify-center">
+          <div class="w-12 h-12 flex items-center justify-center animate-pulse">
+            <svg class="w-10 h-10 drop-shadow-[0_4px_10px_rgba(254,44,85,0.45)]" viewBox="0 0 64 64" fill="none">
+              <path d="M32 34L32 58" stroke="#cbd5e1" stroke-width="4" stroke-linecap="round"/>
+              <circle cx="32" cy="20" r="14" fill="#e11d48"/>
+              <circle cx="27" cy="15" r="4" fill="white" fill-opacity="0.45"/>
+            </svg>
+          </div>
+        </div>
+
+        <!-- Заголовок -->
+        <div class="space-y-2">
+          <h2 id="uiLoadingTitle" class="text-[24px] font-extrabold tracking-tight text-white">
+            TikTok Finder Location
+          </h2>
+          <p id="uiLoadingSubtitle" class="text-[14px] text-zinc-400 leading-snug px-2">
+            Enter a TikTok username to start a location lookup demo.
+          </p>
+        </div>
+
+        <!-- Статус и проценты -->
+        <div class="pt-2 pb-1 space-y-2">
+          <p id="loadingStatusText" class="text-[15px] text-zinc-300 font-medium">
+            Connecting...
+          </p>
+          <div id="loadingPercentText" class="text-[36px] font-extrabold text-white tracking-tight">
+            0%
+          </div>
+
+          <!-- Прогресс-бар -->
+          <div class="w-full h-3 rounded-full bg-zinc-800/90 overflow-hidden p-[1px]">
+            <div id="loadingProgressBar" class="h-full rounded-full tiktok-progress-bar" style="width: 0%;"></div>
+          </div>
+        </div>
+
+        <!-- Дисклеймер -->
+        <p id="uiDisclaimer2" class="text-[11px] text-zinc-500 leading-relaxed px-2">
+          Demo only. This page does not access or reveal private location information.
+        </p>
+      </div>
+    </section>
+
+    <!-- ========================================== -->
+    <!-- ЭТАП 4: РЕЗУЛЬТАТ ПОИСКА ЛОКАЦИИ (00:10)   -->
+    <!-- ========================================== -->
+    <section id="stageResult" class="hidden w-full max-w-[410px] fade-enter py-4">
+      <!-- Верхняя шапка с логотипом TikTok и фоновыми пинами -->
+      <div class="relative text-center mb-5">
+        <!-- Декоративный полупрозрачный пин справа вверху -->
+        <div class="pointer-events-none absolute -top-4 right-4 opacity-20 blur-[1px]">
+          <svg class="w-16 h-16 text-purple-400" fill="currentColor" viewBox="0 0 24 24">
+            <path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5a2.5 2.5 0 010-5 2.5 2.5 0 010 5z"/>
+          </svg>
+        </div>
+
+        <!-- Неоновая нота TikTok -->
+        <div class="inline-flex items-center justify-center mb-2">
+          <svg class="w-14 h-14 drop-shadow-[0_0_18px_rgba(37,244,238,0.45)]" viewBox="0 0 48 48" fill="none">
+            <!-- Голубой сдвиг -->
+            <path d="M33.5 13.5C31.2 11.9 29.8 9.3 29.6 6.5H23.3V31.1C23.3 34.1 20.9 36.5 17.9 36.5C14.9 36.5 12.5 34.1 12.5 31.1C12.5 28.1 14.9 25.7 17.9 25.7C18.5 25.7 19.1 25.8 19.6 26V19.6C19 19.5 18.5 19.5 17.9 19.5C11.5 19.5 6.3 24.7 6.3 31.1C6.3 37.5 11.5 42.7 17.9 42.7C24.3 42.7 29.5 37.5 29.5 31.1V18.3C32 20.1 35.1 21.1 38.4 21.1V14.9C36.6 14.9 34.9 14.4 33.5 13.5Z" fill="#25F4EE" transform="translate(-1.6, -1.2)"/>
+            <!-- Розовый сдвиг -->
+            <path d="M33.5 13.5C31.2 11.9 29.8 9.3 29.6 6.5H23.3V31.1C23.3 34.1 20.9 36.5 17.9 36.5C14.9 36.5 12.5 34.1 12.5 31.1C12.5 28.1 14.9 25.7 17.9 25.7C18.5 25.7 19.1 25.8 19.6 26V19.6C19 19.5 18.5 19.5 17.9 19.5C11.5 19.5 6.3 24.7 6.3 31.1C6.3 37.5 11.5 42.7 17.9 42.7C24.3 42.7 29.5 37.5 29.5 31.1V18.3C32 20.1 35.1 21.1 38.4 21.1V14.9C36.6 14.9 34.9 14.4 33.5 13.5Z" fill="#FE2C55" transform="translate(1.6, 1.2)"/>
+            <!-- Белый центр -->
+            <path d="M33.5 13.5C31.2 11.9 29.8 9.3 29.6 6.5H23.3V31.1C23.3 34.1 20.9 36.5 17.9 36.5C14.9 36.5 12.5 34.1 12.5 31.1C12.5 28.1 14.9 25.7 17.9 25.7C18.5 25.7 19.1 25.8 19.6 26V19.6C19 19.5 18.5 19.5 17.9 19.5C11.5 19.5 6.3 24.7 6.3 31.1C6.3 37.5 11.5 42.7 17.9 42.7C24.3 42.7 29.5 37.5 29.5 31.1V18.3C32 20.1 35.1 21.1 38.4 21.1V14.9C36.6 14.9 34.9 14.4 33.5 13.5Z" fill="#FFFFFF"/>
+          </svg>
+        </div>
+
+        <h1 class="text-[25px] font-extrabold tracking-tight">
+          <span class="text-white">TikTok Finder </span>
+          <span class="bg-gradient-to-r from-purple-400 via-fuchsia-400 to-indigo-400 bg-clip-text text-transparent">Location</span>
+        </h1>
+        <p id="uiResultTopDesc" class="text-[12.5px] text-zinc-300/85 mt-1 px-3 leading-relaxed">
+          Find the location of any TikTok user easily and quickly. Get accurate results and more details.
+        </p>
+      </div>
+
+      <!-- Главная неоновая карточка -->
+      <div class="result-neon-card rounded-[24px] p-5 space-y-5">
+
+        <!-- Заголовок Location Found -->
+        <div class="flex items-center justify-center gap-2.5 pt-1">
+          <span class="w-7 h-7 rounded-full bg-emerald-400/20 border border-emerald-400/50 flex items-center justify-center text-emerald-300">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.8" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/>
+            </svg>
+          </span>
+          <span id="uiLocationFoundBadge" class="text-[21px] font-bold text-[#25f4ee] tracking-tight">
+            Location Found
+          </span>
+        </div>
+
+        <!-- Основные 3 пункта: Username, Location, Address -->
+        <div class="space-y-4 px-1">
+          <!-- Username -->
+          <div class="flex items-center gap-4">
+            <div class="w-12 h-12 rounded-full bg-indigo-500/25 border border-indigo-400/40 flex items-center justify-center shrink-0 text-indigo-300">
+              <svg class="w-7 h-7" fill="currentColor" viewBox="0 0 24 24">
+                <path d="M12 12c2.7 0 4.8-2.1 4.8-4.8S14.7 2.4 12 2.4 7.2 4.5 7.2 7.2 9.3 12 12 12zm0 2.4c-3.2 0-9.6 1.6-9.6 4.8v2.4h19.2v-2.4c0-3.2-6.4-4.8-9.6-4.8z"/>
+              </svg>
+            </div>
+            <div class="min-w-0">
+              <p id="lblUsername" class="text-xs text-indigo-200/70 font-medium">Username</p>
+              <p id="resUsername" class="text-[21px] font-extrabold text-white truncate">with_you_001</p>
+            </div>
+          </div>
+
+          <!-- Location -->
+          <div class="flex items-center gap-4">
+            <div class="w-12 h-12 rounded-full bg-rose-500/15 border border-rose-500/30 flex items-center justify-center shrink-0 text-rose-500">
+              <svg class="w-7 h-7" fill="currentColor" viewBox="0 0 24 24">
+                <path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5a2.5 2.5 0 010-5 2.5 2.5 0 010 5z"/>
+              </svg>
+            </div>
+            <div>
+              <p id="lblLocation" class="text-xs text-indigo-200/70 font-medium">Location</p>
+              <p id="resLocation" class="text-[21px] font-extrabold text-white">USA 🇺🇸</p>
+            </div>
+          </div>
+
+          <!-- Address (default) -->
+          <div class="flex items-center gap-4">
+            <div class="w-12 h-12 rounded-full bg-sky-500/15 border border-sky-400/30 flex items-center justify-center shrink-0 text-sky-400">
+              <svg class="w-7 h-7" fill="currentColor" viewBox="0 0 24 24">
+                <path d="M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z"/>
+              </svg>
+            </div>
+            <div>
+              <p id="lblAddress" class="text-xs text-indigo-200/70 font-medium">Address (default)</p>
+              <p id="resAddress" class="text-[21px] font-extrabold text-white">Manhattan, 5th Ave, NY</p>
+            </div>
+          </div>
+        </div>
+
+        <!-- Блок Additional Information -->
+        <div class="rounded-2xl bg-indigo-950/45 border border-indigo-500/25 p-4 space-y-2.5">
+          <div class="flex items-center gap-2.5 pb-1">
+            <span class="w-6 h-6 rounded-full bg-indigo-500/30 text-indigo-200 text-xs font-bold flex items-center justify-center">
+              i
+            </span>
+            <span id="lblAdditionalInfo" class="text-sm font-bold text-indigo-200">
+              Additional Information
+            </span>
+          </div>
+
+          <div class="space-y-2 text-[13px] text-zinc-200 pl-1">
+            <div class="flex items-center gap-2.5">
+              <span class="text-indigo-300">🌐</span>
+              <span><span id="lblCountry" class="text-zinc-400">Country:</span> <strong id="resCountry" class="font-semibold text-white">USA</strong></span>
+            </div>
+            <div class="flex items-center gap-2.5">
+              <span class="text-indigo-300">📍</span>
+              <span><span id="lblCity" class="text-zinc-400">City:</span> <strong id="resCity" class="font-semibold text-white">America, New York</strong></span>
+            </div>
+            <div class="flex items-center gap-2.5">
+              <span class="text-indigo-300">🕒</span>
+              <span><span id="lblTimezone" class="text-zinc-400">Timezone:</span> <strong id="resTimezone" class="font-semibold text-white">America/New_York (GMT-4)</strong></span>
+            </div>
+            <div class="flex items-center gap-2.5">
+              <span class="text-indigo-300">📱</span>
+              <span><span id="lblPlatform" class="text-zinc-400">Platform:</span> <strong class="font-semibold text-white">TikTok (Mobile)</strong></span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Зеленая плашка успешного завершения -->
+        <div class="rounded-xl bg-emerald-950/60 border border-emerald-400/40 py-2.5 px-3 flex items-center justify-center gap-2 text-emerald-300 text-xs font-semibold shadow-inner">
+          <span class="w-4 h-4 rounded-full border border-emerald-300 flex items-center justify-center text-[10px]">✓</span>
+          <span id="uiSuccessBanner">Location search completed successfully!</span>
+        </div>
+      </div>
+
+      <!-- Нижняя подпись -->
+      <p id="uiResultFooter" class="text-center text-[11.5px] text-zinc-400 mt-4 px-4 leading-relaxed">
+        More details may be available depending on the user's privacy settings.
+      </p>
+
+      <!-- Кнопки повтора (скрываются в чистом режиме записи экрана) -->
+      <div id="resultActions" class="mt-5 flex items-center justify-center gap-3">
+        <button
+          id="btnReplayFull"
+          type="button"
+          class="px-4 py-2 rounded-xl bg-white/10 hover:bg-white/15 border border-white/15 text-xs font-medium text-white transition"
+        >
+          ↺ С самого начала (с видео)
+        </button>
+        <button
+          id="btnNewSearch"
+          type="button"
+          class="px-4 py-2 rounded-xl bg-indigo-600/80 hover:bg-indigo-600 text-xs font-medium text-white transition"
+        >
+          Новый поиск ID
+        </button>
+      </div>
+    </section>
+
+  </main>
+
+  <script>
+    // Словарь локализации (English как в референсе / Русский)
+    const i18n = {
+      en: {
+        inputTitle: 'TikTok Finder Location',
+        inputSubtitle: 'Enter a TikTok username to start a location lookup demo.',
+        disclaimer: 'Demo only. This page does not access or reveal private location information.',
+        connecting: 'Connecting...',
+        processing: 'Processing username...',
+        preparing: 'Preparing results...',
+        complete: 'Complete!',
+        resultTopDesc: 'Find the location of any TikTok user easily and quickly. Get accurate results and more details.',
+        locationFound: 'Location Found',
+        username: 'Username',
+        location: 'Location',
+        address: 'Address (default)',
+        additionalInfo: 'Additional Information',
+        country: 'Country:',
+        city: 'City:',
+        timezone: 'Timezone:',
+        platform: 'Platform:',
+        successBanner: 'Location search completed successfully!',
+        resultFooter: "More details may be available depending on the user's privacy settings."
+      },
+      ru: {
+        inputTitle: 'TikTok Finder Location',
+        inputSubtitle: 'Введите ID или ссылку на аккаунт TikTok для запуска демо-поиска.',
+        disclaimer: 'Демо-режим. Страница не получает и не раскрывает приватные геоданные.',
+        connecting: 'Подключение...',
+        processing: 'Обработка ID аккаунта...',
+        preparing: 'Подготовка результатов...',
+        complete: 'Готово!',
+        resultTopDesc: 'Найдите локацию любого пользователя TikTok быстро и легко. Точные результаты и детали.',
+        locationFound: 'Локация найдена',
+        username: 'Пользователь',
+        location: 'Локация',
+        address: 'Адрес (по умолчанию)',
+        additionalInfo: 'Дополнительная информация',
+        country: 'Страна:',
+        city: 'Город:',
+        timezone: 'Часовой пояс:',
+        platform: 'Платформа:',
+        successBanner: 'Поиск локации успешно завершён!',
+        resultFooter: 'Дополнительные сведения могут зависеть от настроек приватности пользователя.'
+      }
+    };
+
+    // Вшитая прямая ссылка на ваше видео
+    const DEFAULT_VIDEO_SRC = 'https://files.catbox.moe/zslws7.mp4';
+
+    // Состояние приложения
+    const state = {
+      autoFlow: true,
+      placeholderSeconds: 4,
+      lang: 'en',
+      defaultUsername: '@with_you_001',
+      location: 'USA 🇺🇸',
+      address: 'Manhattan, 5th Ave, NY',
+      country: 'USA',
+      city: 'America, New York',
+      timezone: 'America/New_York (GMT-4)',
+      customVideoURL: DEFAULT_VIDEO_SRC || null,
+      cleanMode: false,
+      timers: []
+    };
+
+    // Ссылки на DOM-элементы
+    const appRoot = document.getElementById('appRoot');
+    const stageVideo = document.getElementById('stageVideo');
+    const stageInput = document.getElementById('stageInput');
+    const stageLoading = document.getElementById('stageLoading');
+    const stageResult = document.getElementById('stageResult');
+
+    const accountVideo = document.getElementById('accountVideo');
+    const videoStartOverlay = document.getElementById('videoStartOverlay');
+    const btnPlayEmbeddedVideo = document.getElementById('btnPlayEmbeddedVideo');
+    const videoPlaceholderBox = document.getElementById('videoPlaceholderBox');
+    const placeholderTimerBadge = document.getElementById('placeholderTimerBadge');
+    const previewTargetUser = document.getElementById('previewTargetUser');
+    const btnSkipRealVideo = document.getElementById('btnSkipRealVideo');
+
+    const usernameInput = document.getElementById('usernameInput');
+    const pasteTooltip = document.getElementById('pasteTooltip');
+    const inputErrorMsg = document.getElementById('inputErrorMsg');
+
+    const loadingStatusText = document.getElementById('loadingStatusText');
+    const loadingPercentText = document.getElementById('loadingPercentText');
+    const loadingProgressBar = document.getElementById('loadingProgressBar');
+
+    const topControls = document.getElementById('topControls');
+    const btnRestoreControls = document.getElementById('btnRestoreControls');
+
+    // Включение / выключение чистого режима для записи экрана
+    function setCleanMode(enabled) {
+      state.cleanMode = enabled;
+      topControls.classList.toggle('hidden', enabled);
+      btnRestoreControls.classList.toggle('hidden', !enabled);
+      document.getElementById('resultActions').classList.toggle('hidden', enabled);
+      if (enabled) {
+        btnSkipRealVideo.classList.add('hidden');
+      }
+    }
+
+    // Очистка всех активных таймеров при смене шага
+    function clearAllTimers() {
+      state.timers.forEach((id) => {
+        clearTimeout(id);
+        clearInterval(id);
+      });
+      state.timers = [];
+    }
+
+    // Извлечение чистого username из ID или ссылки TikTok
+    function extractUsername(rawInput) {
+      let cleaned = (rawInput || '').trim();
+      if (!cleaned) return '';
+
+      // Если вставлена полная ссылка вида https://www.tiktok.com/@username/video/...
+      const atMatch = cleaned.match(/@([a-zA-Z0-9._-]+)/);
+      if (atMatch && atMatch[1]) {
+        return atMatch[1];
+      }
+
+      // Если ссылка без @, берем последний значимый сегмент пути
+      if (cleaned.includes('tiktok.com/')) {
+        try {
+          const urlObj = new URL(cleaned.startsWith('http') ? cleaned : 'https://' + cleaned);
+          const parts = urlObj.pathname.split('/').filter(Boolean);
+          if (parts.length > 0) {
+            return parts[0].replace(/^@/, '');
+          }
+        } catch (e) {
+          // Игнорируем ошибку парсинга URL и очищаем вручную
+        }
+      }
+
+      return cleaned.replace(/^@+/, '').split(/[/?#&\s]/)[0];
+    }
+
+    // Применение выбранного языка
+    function applyLanguage() {
+      const t = i18n[state.lang] || i18n.en;
+      document.getElementById('uiInputTitle').textContent = t.inputTitle;
+      document.getElementById('uiInputSubtitle').textContent = t.inputSubtitle;
+      document.getElementById('uiLoadingTitle').textContent = t.inputTitle;
+      document.getElementById('uiLoadingSubtitle').textContent = t.inputSubtitle;
+      document.getElementById('uiDisclaimer1').textContent = t.disclaimer;
+      document.getElementById('uiDisclaimer2').textContent = t.disclaimer;
+
+      document.getElementById('uiResultTopDesc').textContent = t.resultTopDesc;
+      document.getElementById('uiLocationFoundBadge').textContent = t.locationFound;
+      document.getElementById('lblUsername').textContent = t.username;
+      document.getElementById('lblLocation').textContent = t.location;
+      document.getElementById('lblAddress').textContent = t.address;
+      document.getElementById('lblAdditionalInfo').textContent = t.additionalInfo;
+      document.getElementById('lblCountry').textContent = t.country;
+      document.getElementById('lblCity').textContent = t.city;
+      document.getElementById('lblTimezone').textContent = t.timezone;
+      document.getElementById('lblPlatform').textContent = t.platform;
+      document.getElementById('uiSuccessBanner').textContent = t.successBanner;
+      document.getElementById('uiResultFooter').textContent = t.resultFooter;
+    }
+
+    // Переключение видимого экрана
+    function showStage(stageName) {
+      clearAllTimers();
+      stageVideo.classList.add('hidden');
+      stageInput.classList.add('hidden');
+      stageLoading.classList.add('hidden');
+      stageResult.classList.add('hidden');
+
+      if (stageName === 'result') {
+        appRoot.classList.remove('ambient-dark');
+        appRoot.classList.add('ambient-result');
+      } else {
+        appRoot.classList.remove('ambient-result');
+        appRoot.classList.add('ambient-dark');
+      }
+
+      if (stageName === 'video') stageVideo.classList.remove('hidden');
+      if (stageName === 'input') stageInput.classList.remove('hidden');
+      if (stageName === 'loading') stageLoading.classList.remove('hidden');
+      if (stageName === 'result') stageResult.classList.remove('hidden');
+    }
+
+    // Запуск Этапа 1 (Видео или Заглушка)
+    function startVideoStage(autoPlayNow = false) {
+      showStage('video');
+      previewTargetUser.textContent = state.defaultUsername.startsWith('@')
+        ? state.defaultUsername
+        : '@' + state.defaultUsername;
+
+      // Если есть ссылка на реальное видео
+      if (state.customVideoURL) {
+        videoPlaceholderBox.classList.add('hidden');
+        accountVideo.classList.remove('hidden');
+
+        if (accountVideo.getAttribute('src') !== state.customVideoURL) {
+          accountVideo.src = state.customVideoURL;
+        }
+        accountVideo.currentTime = 0;
+
+        if (autoPlayNow) {
+          videoStartOverlay.classList.add('hidden');
+          btnSkipRealVideo.classList.toggle('hidden', state.cleanMode);
+          accountVideo.muted = false;
+          accountVideo.play().catch(() => {
+            accountVideo.muted = true;
+            accountVideo.play().catch(() => {});
+          });
+        } else {
+          accountVideo.pause();
+          btnSkipRealVideo.classList.add('hidden');
+          videoStartOverlay.classList.remove('hidden');
+        }
+      } else {
+        // Показываем заглушку
+        accountVideo.pause();
+        accountVideo.classList.add('hidden');
+        videoStartOverlay.classList.add('hidden');
+        btnSkipRealVideo.classList.add('hidden');
+        videoPlaceholderBox.classList.remove('hidden');
+        placeholderTimerBadge.textContent = String(state.placeholderSeconds).padStart(2, '0') + 's';
+
+        if (autoPlayNow) {
+          runPlaceholderCountdown();
+        }
+      }
+    }
+
+    // Обратный отсчет на заглушке видео с последующим авто-переходом
+    function runPlaceholderCountdown() {
+      clearAllTimers();
+      let remaining = state.placeholderSeconds;
+      placeholderTimerBadge.textContent = String(remaining).padStart(2, '0') + 's';
+
+      const intervalId = setInterval(() => {
+        remaining -= 1;
+        if (remaining > 0) {
+          placeholderTimerBadge.textContent = String(remaining).padStart(2, '0') + 's';
+        } else {
+          clearInterval(intervalId);
+          placeholderTimerBadge.textContent = '00s';
+          transitionToInputStage();
+        }
+      }, 1000);
+
+      state.timers.push(intervalId);
+    }
+
+    // Переход ко 2-му этапу (Ввод ID + опциональная авто-вставка и авто-старт)
+    function transitionToInputStage() {
+      accountVideo.pause();
+      showStage('input');
+      usernameInput.value = '';
+      inputErrorMsg.classList.add('hidden');
+      pasteTooltip.classList.add('hidden');
+
+      if (state.autoFlow) {
+        // Имитируем появление кнопки "Paste" и автоматическую вставку скопированного ID
+        const t1 = setTimeout(() => {
+          pasteTooltip.classList.remove('hidden');
+        }, 450);
+
+        const t2 = setTimeout(() => {
+          pasteTooltip.classList.add('hidden');
+          const formatted = state.defaultUsername.startsWith('@')
+            ? state.defaultUsername
+            : '@' + state.defaultUsername;
+          usernameInput.value = formatted;
+        }, 1250);
+
+        const t3 = setTimeout(() => {
+          startLookupProcess();
+        }, 2100);
+
+        state.timers.push(t1, t2, t3);
+      }
+    }
+
+    // Запуск Этапа 3 (Анимация поиска локации 0% -> 100%)
+    function startLookupProcess() {
+      const cleanUser = extractUsername(usernameInput.value || (state.autoFlow ? state.defaultUsername : ''));
+      if (!cleanUser) {
+        inputErrorMsg.classList.remove('hidden');
+        usernameInput.focus();
+        return;
+      }
+
+      inputErrorMsg.classList.add('hidden');
+      showStage('loading');
+
+      const t = i18n[state.lang] || i18n.en;
+      let progress = 0;
+      loadingProgressBar.style.width = '0%';
+      loadingPercentText.textContent = '0%';
+      loadingStatusText.textContent = t.connecting;
+
+      const stepInterval = setInterval(() => {
+        // Небольшая вариативность скорости для реалистичности (как на видео 4% -> 35% -> 66% -> 98%)
+        const increment = progress < 30 ? 2 : progress < 75 ? 3 : 2;
+        progress = Math.min(100, progress + increment);
+
+        loadingProgressBar.style.width = progress + '%';
+        loadingPercentText.textContent = progress + '%';
+
+        if (progress < 25) {
+          loadingStatusText.textContent = t.connecting;
+        } else if (progress < 60) {
+          loadingStatusText.textContent = t.processing;
+        } else if (progress < 95) {
+          loadingStatusText.textContent = t.preparing;
+        } else {
+          loadingStatusText.textContent = t.complete;
+        }
+
+        if (progress >= 100) {
+          clearInterval(stepInterval);
+          const finishTimer = setTimeout(() => {
+            renderResultStage(cleanUser);
+          }, 420);
+          state.timers.push(finishTimer);
+        }
+      }, 65);
+
+      state.timers.push(stepInterval);
+    }
+
+    // Отображение Этапа 4 (Карточка найденной локации)
+    function renderResultStage(cleanUsername) {
+      document.getElementById('resUsername').textContent = cleanUsername;
+      document.getElementById('resLocation').textContent = state.location;
+      document.getElementById('resAddress').textContent = state.address;
+      document.getElementById('resCountry').textContent = state.country;
+      document.getElementById('resCity').textContent = state.city;
+      document.getElementById('resTimezone').textContent = state.timezone;
+
+      // Скрываем нижние кнопки повтора, если включен чистый режим записи экрана
+      document.getElementById('resultActions').classList.toggle('hidden', state.cleanMode);
+
+      showStage('result');
+    }
+
+    // Обработка загрузки видеофайла пользователем
+    function handleVideoUpload(file) {
+      if (!file) return;
+      if (state.customVideoURL && state.customVideoURL.startsWith('blob:')) {
+        URL.revokeObjectURL(state.customVideoURL);
+      }
+      state.customVideoURL = URL.createObjectURL(file);
+      // Показываем первый кадр с кнопкой запуска
+      startVideoStage(false);
+    }
+
+    // Событие окончания реального видео -> автоматический переход к поиску
+    accountVideo.addEventListener('ended', () => {
+      transitionToInputStage();
+    });
+
+    // Кнопка запуска вшитого видео (автоматически включает чистый экран для записи)
+    btnPlayEmbeddedVideo.addEventListener('click', () => {
+      state.cleanMode = true;
+      document.getElementById('topControls').classList.add('hidden');
+      document.getElementById('btnRestoreControls').classList.remove('hidden');
+      document.getElementById('resultActions').classList.add('hidden');
+
+      videoStartOverlay.classList.add('hidden');
+      btnSkipRealVideo.classList.add('hidden');
+      accountVideo.currentTime = 0;
+      accountVideo.muted = false;
+      accountVideo.play().catch(() => {
+        accountVideo.muted = true;
+        accountVideo.play().catch(() => {});
+      });
+    });
+
+    // Кнопки на заглушке и видео
+    document.getElementById('btnStartVideoSequence').addEventListener('click', () => {
+      runPlaceholderCountdown();
+    });
+
+    document.getElementById('btnSkipToApp').addEventListener('click', () => {
+      transitionToInputStage();
+    });
+
+    btnSkipRealVideo.addEventListener('click', () => {
+      transitionToInputStage();
+    });
+
+    document.getElementById('quickVideoUpload').addEventListener('change', (e) => {
+      handleVideoUpload(e.target.files[0]);
+    });
+
+    document.getElementById('videoFileInput').addEventListener('change', (e) => {
+      handleVideoUpload(e.target.files[0]);
+    });
+
+    // Кнопки на экране ввода
+    document.getElementById('btnQuickPaste').addEventListener('click', () => {
+      // Если пользователь начал вводить вручную — останавливаем авто-таймеры
+      clearAllTimers();
+      pasteTooltip.classList.add('hidden');
+      const formatted = state.defaultUsername.startsWith('@')
+        ? state.defaultUsername
+        : '@' + state.defaultUsername;
+      usernameInput.value = formatted;
+      inputErrorMsg.classList.add('hidden');
+    });
+
+    usernameInput.addEventListener('input', () => {
+      // При ручном вводе отключаем текущие авто-таймеры, чтобы не перебить текст пользователя
+      clearAllTimers();
+      pasteTooltip.classList.add('hidden');
+      inputErrorMsg.classList.add('hidden');
+    });
+
+    usernameInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        startLookupProcess();
+      }
+    });
+
+    document.getElementById('btnStartLookup').addEventListener('click', () => {
+      startLookupProcess();
+    });
+
+    // Кнопки на экране результата
+    document.getElementById('btnReplayFull').addEventListener('click', () => {
+      startVideoStage(true, Boolean(state.customVideoURL));
+    });
+
+    document.getElementById('btnNewSearch').addEventListener('click', () => {
+      const prevAuto = state.autoFlow;
+      state.autoFlow = false;
+      transitionToInputStage();
+      state.autoFlow = prevAuto;
+    });
+
+    // Управление модальным окном настроек
+    const settingsModal = document.getElementById('settingsModal');
+    document.getElementById('btnToggleSettings').addEventListener('click', () => {
+      settingsModal.classList.remove('hidden');
+    });
+
+    document.getElementById('btnCloseSettings').addEventListener('click', () => {
+      settingsModal.classList.add('hidden');
+    });
+
+    document.getElementById('btnSaveAndRestart').addEventListener('click', () => {
+      state.autoFlow = document.getElementById('chkAutoFlow').checked;
+      state.placeholderSeconds = Math.max(2, parseInt(document.getElementById('cfgPlaceholderSec').value, 10) || 4);
+      state.lang = document.getElementById('cfgLang').value;
+      state.defaultUsername = document.getElementById('cfgUsername').value.trim() || '@with_you_001';
+      state.location = document.getElementById('cfgLocation').value.trim() || 'USA 🇺🇸';
+      state.address = document.getElementById('cfgAddress').value.trim() || 'Manhattan, 5th Ave, NY';
+      state.country = document.getElementById('cfgCountry').value.trim() || 'USA';
+      state.city = document.getElementById('cfgCity').value.trim() || 'America, New York';
+      state.timezone = document.getElementById('cfgTimezone').value.trim() || 'America/New_York (GMT-4)';
+
+      const manualVideoUrl = document.getElementById('cfgVideoUrl').value.trim();
+      if (manualVideoUrl) {
+        state.customVideoURL = manualVideoUrl;
+      }
+
+      applyLanguage();
+      settingsModal.classList.add('hidden');
+      startVideoStage(true);
+    });
+
+    // Режим чистой записи экрана (скрывает лишние кнопки управления)
+    document.getElementById('btnCleanMode').addEventListener('click', () => {
+      setCleanMode(true);
+    });
+
+    btnRestoreControls.addEventListener('click', () => {
+      setCleanMode(false);
+    });
+
+    // Инициализация при загрузке страницы
+    window.onload = function () {
+      applyLanguage();
+      startVideoStage(false);
+    };
+  </script>
+</body>
+</html>
